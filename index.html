@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新聞クロスワード</title>
+<meta name="claude:search" content="新聞記事から作ったクロスワードパズルを解くページ。マスかカギをタップして、ひらがなで答えを入れ、答え合わせができる。白い紙面に黒い罫線、選んだ言葉は黄色で光る。児童用クロスワード、NIE教材。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: 5年生がiPadで指で解く。迷わず次の一手がわかる
+   IDEA 新聞紙面のクロスワード欄。選んだ言葉は蛍光ペンの黄色
+   PICTURE マスそのものを大きく
+   COLOUR 白地・墨色、操作はデジタル庁の青、まちがいは赤、正解は緑
+   TYPE BIZ UDPゴシック
+   LAYOUT 横長: 左にマス・右にカギ／縦長: カギ入力（上に固定）→マス→カギ */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--sf:light-dark(#f2f2f2,#1e1e1e);--ink:light-dark(#1a1a1a,#f0f0f0);--sub:light-dark(#595959,#b8b8b8);--line:light-dark(#767676,#8c8c8c);--div:light-dark(#d9d9d9,#3a3a3a);--pri:light-dark(#0017c1,#9db7f9);--onpri:light-dark(#fff,#00118f);--cell:light-dark(#fff,#1b1b1b);--grid:light-dark(#1a1a1a,#e0e0e0);--hl:light-dark(#fff3b8,#4a4210);--err:light-dark(#ce0000,#ff8a8a);--errbg:light-dark(#ffecec,#4a1c1c);--ok:light-dark(#197a4b,#7fd3a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.7 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:.02em;overflow-x:clip;word-break:auto-phrase}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+:focus-visible{outline:4px solid #ffd43d;outline-offset:2px;box-shadow:0 0 0 2px #1a1a1a}
+.btn{min-height:52px;padding:0 22px;border-radius:8px;border:1px solid var(--pri);background:transparent;color:var(--pri);font-weight:700;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--pri);color:var(--onpri)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hd{padding:16px max(16px,4vw) 12px;border-bottom:1px solid var(--div)}
+.hd h1{margin:0;font-size:24px;line-height:1.3}
+.hd p{margin:2px 0 0;color:var(--sub);font-size:15px}
+main{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw) 48px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0;border-bottom:1px solid var(--div)}
+.q{margin:0 0 8px;font-size:18px;font-weight:700}
+.q span{font-weight:400;color:var(--sub)}
+.f{display:flex;gap:8px;max-width:560px}
+.f input{flex:1;min-height:52px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:18px}
+.msg{margin:12px 0 0;min-height:1.7em;font-weight:700}.msg.bad{color:var(--err)}.msg.good{color:var(--ok)}
+.main{display:grid;gap:24px;margin-top:8px}
+@media(min-width:900px){.main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}}
+.gridbox{display:flex;justify-content:center}
+.gridbox svg{display:block;height:auto;touch-action:manipulation}
+.keys{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin:16px 0}
+.kbx{position:relative;width:54px;height:54px;border:2px solid var(--grid);display:grid;place-items:center;font-size:26px;font-weight:700}
+.kbx i{position:absolute;top:1px;left:4px;font-size:12px;font-style:normal}
+.act{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.act .sure{color:var(--err);border-color:var(--err)}
+.clus h2{font-size:17px;margin:8px 0 4px}
+.clu{display:grid;grid-template-columns:2em minmax(0,1fr);gap:4px;width:100%;min-height:52px;padding:8px 12px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.clu[aria-pressed=true]{background:var(--hl)}
+.clu.done span{color:var(--sub)}
+.empty{padding:64px 16px;text-align:center;color:var(--sub)}
+</style>
+<header class="hd"><h1>新聞クロスワード</h1><p id="info"></p></header>
+<main>
+  <div id="none" class="empty" hidden>先生から配られたリンクを開いてください。</div>
+  <div id="app" hidden>
+    <div class="bar">
+      <p class="q" id="q">マスかカギをタップ</p>
+      <form class="f" id="form" autocomplete="off">
+        <input type="text" id="in" placeholder="ひらがなで入れる" aria-label="答え" enterkeyhint="done">
+        <button class="btn pri">入れる</button>
+      </form>
+      <p class="msg" id="msg"></p>
+    </div>
+    <div class="main">
+      <div>
+        <div class="gridbox" id="grid"></div>
+        <div class="keys" id="keys"></div>
+        <div class="act">
+          <button class="btn pri" type="button" id="check">答え合わせ</button>
+          <button class="btn" type="button" id="clear">全部消す</button>
+        </div>
+      </div>
+      <div class="clus" id="clues"></div>
+    </div>
+  </div>
+</main>
+<script id="data" type="application/json">null</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SMALL={'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ッ':'ツ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ','ヮ':'ワ','ヵ':'カ','ヶ':'ケ'};
+const norm=s=>{let o='';for(const ch of String(s||'').normalize('NFKC').replace(/[\s　]/g,'')){const n=ch.charCodeAt(0);const k=(n>=0x3041&&n<=0x3096)?String.fromCharCode(n+0x60):ch;o+=SMALL[k]||k}return o};
+const valid=a=>/^[ァ-ヶー]+$/.test(a);
+const toHira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const K=(r,c)=>r+','+c,LAB='ABCDEFGHIJKL';
+
+function load(){
+  try{const d=JSON.parse($('#data').textContent);if(d)return d}catch(e){}
+  const m=location.hash.match(/p=([A-Za-z0-9_-]+)/);if(!m)return null;
+  try{const b=atob(m[1].replace(/-/g,'+').replace(/_/g,'/'));return JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))))}catch(e){return null}
+}
+const D=load();
+if(!D||!D.w){$('#none').hidden=false}else{
+const disp=s=>D.s==='kata'?s:toHira(s);
+const W=D.w.map(x=>({a:x[0],r:x[1],c:x[2],d:x[3],n:x[4],q:x[5]}));
+W.forEach((p,i)=>p.id=i);
+const keysOf=p=>[...p.a].map((_,i)=>K(p.r+(p.d==='D'?i:0),p.c+(p.d==='A'?i:0)));
+const cells=new Map();for(const p of W)keysOf(p).forEach((k,i)=>cells.set(k,p.a[i]));
+const nums=new Map(W.map(p=>[K(p.r,p.c),p.n]));
+const keyLab=new Map((D.k||[]).map((k,i)=>[k,LAB[i]]));
+const order=[...W].sort((a,b)=>(a.d===b.d?0:a.d==='D'?-1:1)||a.n-b.n);
+const SK='np-cw-play-'+D.i;
+let e={},sel=null,bad=null,sure=false;
+try{e=JSON.parse(localStorage.getItem(SK)||'{}')||{}}catch(x){e={}}
+const keep=()=>{try{localStorage.setItem(SK,JSON.stringify(e))}catch(x){}};
+$('#info').textContent=[D.t&&D.t[0],D.t&&D.t[1],D.t&&D.t[2]?`「${D.t[2]}」`:''].filter(Boolean).join('　');
+$('#app').hidden=false;
+
+function grid(){
+  const sk=new Set(sel!=null?keysOf(W[sel]):[]),F="'BIZ UDPGothic','Hiragino Sans',sans-serif";let s='';
+  for(const[k,ch]of cells){const[r,c]=k.split(',').map(Number),X=c*10,Y=r*10,b=bad&&bad.has(k);
+    s+=`<g data-k="${k}"><rect x="${X}" y="${Y}" width="10" height="10" style="fill:${b?'var(--errbg)':sk.has(k)?'var(--hl)':'var(--cell)'};stroke:var(--grid);stroke-width:.35"/>`;
+    if(keyLab.has(k))s+=`<rect x="${X+.9}" y="${Y+.9}" width="8.2" height="8.2" style="fill:none;stroke:var(--grid);stroke-width:.3"/><text x="${X+9}" y="${Y+3.1}" text-anchor="end" style="font:700 2.5px ${F};fill:var(--ink)">${keyLab.get(k)}</text>`;
+    if(nums.has(k))s+=`<text x="${X+.8}" y="${Y+3.1}" style="font:700 2.7px ${F};fill:var(--ink)">${nums.get(k)}</text>`;
+    if(e[k])s+=`<text x="${X+5}" y="${Y+7.6}" text-anchor="middle" style="font:700 5.4px ${F};fill:${b?'var(--err)':'var(--ink)'}">${esc(disp(e[k]))}</text>`;
+    s+='</g>'}
+  $('#grid').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-.5 -.5 ${D.C*10+1} ${D.R*10+1}" style="width:min(100%,${D.C*62}px)" role="img" aria-label="クロスワードのマス">${s}</svg>`;
+}
+function render(){
+  grid();
+  const sec=(d,t)=>`<h2>${t}のカギ</h2>`+order.filter(p=>p.d===d).map(p=>`<button type="button" class="clu${keysOf(p).every(k=>e[k])?' done':''}" data-i="${p.id}" aria-pressed="${p.id===sel}"><b>${p.n}</b><span>${esc(p.q)}</span></button>`).join('');
+  $('#clues').innerHTML=sec('D','タテ')+sec('A','ヨコ');
+  const ks=D.k||[];$('#keys').innerHTML=ks.length?`<span>${LAB[0]}〜${LAB[ks.length-1]}の字をならべると</span>`+ks.map((k,i)=>`<span class="kbx"><i>${LAB[i]}</i>${esc(disp(e[k]||''))}</span>`).join(''):'';
+  const p=sel!=null?W[sel]:null;
+  $('#q').innerHTML=p?`${p.d==='D'?'タテ':'ヨコ'}${p.n}　${esc(p.q)} <span>（${p.a.length}文字）</span>`:'マスかカギをタップ';
+}
+function pick(i){sel=i;const ks=keysOf(W[i]);$('#in').value=ks.every(k=>e[k])?disp(ks.map(k=>e[k]).join('')):'';$('#msg').textContent='';render();$('#in').focus({preventScroll:true})}
+function resetClear(){sure=false;const b=$('#clear');b.textContent='全部消す';b.classList.remove('sure')}
+
+$('#grid').addEventListener('click',ev=>{const g=ev.target.closest('g[data-k]');if(!g)return;const k=g.dataset.k;const ws=W.filter(p=>keysOf(p).includes(k));if(!ws.length)return;const at=ws.findIndex(p=>p.id===sel);pick((at>=0?ws[(at+1)%ws.length]:(ws.find(p=>p.d==='A')||ws[0])).id)});
+$('#clues').addEventListener('click',ev=>{const b=ev.target.closest('.clu');if(b)pick(+b.dataset.i)});
+$('#form').addEventListener('submit',ev=>{ev.preventDefault();const m=$('#msg');m.className='msg bad';resetClear();
+  if(sel==null){m.textContent='先にマスかカギをタップ';return}
+  const p=W[sel],ks=keysOf(p),v=norm($('#in').value);
+  if(v&&!valid(v)){m.textContent='ひらがなで入れる';return}
+  if(v&&v.length!==ks.length){m.textContent=`${ks.length}文字で入れる`;return}
+  ks.forEach((k,i)=>{if(v)e[k]=v[i];else delete e[k]});bad=null;m.textContent='';keep();
+  const at=order.indexOf(p),nx=[...order.slice(at+1),...order.slice(0,at)].find(q=>!keysOf(q).every(k=>e[k]));
+  if(nx)pick(nx.id);else{sel=null;$('#in').value='';$('#in').blur();$('#msg').className='msg';$('#msg').textContent='全部うまったら「答え合わせ」';render()}});
+$('#check').addEventListener('click',()=>{resetClear();bad=new Set();let empty=0;for(const[k,ch]of cells){if(!e[k])empty++;else if(e[k]!==ch)bad.add(k)}
+  const m=$('#msg');if(!empty&&!bad.size){m.className='msg good';m.textContent='全部正解'}else{m.className='msg bad';m.textContent=`まちがい ${bad.size}マス　空き ${empty}マス`}render()});
+$('#clear').addEventListener('click',()=>{const b=$('#clear');if(!sure){sure=true;b.textContent='もう一度押すと消える';b.classList.add('sure');return}
+  e={};bad=null;sel=null;keep();$('#in').value='';$('#msg').textContent='';resetClear();render()});
+render();
+}
+}
+</script>
+</body>
+</html>
